@@ -6,7 +6,7 @@ const int PIN_V = A0;           // voltaje de salida, dividido entre 3
 
 float leerVoltaje() {
   float voltios = analogRead(PIN_V) * 5.0 / 1024.0;   // lectura -> voltios
-  return voltios * 3.0;                               // R1 y R2 lo dividen entre 3
+  return voltios * 3.0;                               // R1 y R2 lo dividen entre 3 (10000+20000)/10000
 }
 
 void setup() {
