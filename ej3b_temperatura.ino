@@ -2,7 +2,7 @@
 // Escribe en el monitor serie (9600) la temperatura deseada, de 10 a 45.
 
 const int PIN_PWM = 11;         // a la puerta del MOSFET
-const int PIN_V = A0;           // voltaje de salida, dividido entre 3
+const int PIN_V = A0;           // voltaje de salida, dividido entre 3  (20000 + 10000) / 10000 = 3
 const int PIN_TEMP = A1;        // temperatura (salida del LM324)
 
 const float K = 6.0;            // voltios por cada grado que sobra
