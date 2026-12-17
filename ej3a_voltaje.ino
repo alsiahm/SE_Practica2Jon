@@ -10,7 +10,7 @@ float pwm = 0;                  // valor para analogWrite (0 a 127 = 0 a 50 %)
 
 // HILO 1: se ejecuta solo, cada 1 ms
 void controlarVoltaje() {
-  vMedido = analogRead(PIN_V) * 5.0 / 1024.0 * 3.0;   // R1 y R2 dividen entre 3
+  vMedido = analogRead(PIN_V) * 5.0 / 1024.0 * 3.0;   // R1 y R2 dividen entre 3 (20000 + 10000) / 10000 = 3
 
   if (vPedido < 5 || vMedido > 13.5) {
     pwm = 0;                                       // apagado o demasiado voltaje
