@@ -1,0 +1,111 @@
+// Ejercicio 4: termostato completo, con botones y LCD.
+// Temperatura deseada por teclado (monitor serie, 9600) o con los botones.
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+const int PIN_PWM = 11;         // a la puerta del MOSFET
+const int PIN_V = A0;           // voltaje de salida, dividido entre 3: calculado de los valores 10000 y 20000
+const int PIN_TEMP = A1;        // temperatura (salida del LM324)
+
+const byte DIRECCION = 0x27;             // la que diga ej0_prueba_lcd (0x27 o 0x3F)
+LiquidCrystal_I2C lcd(DIRECCION, 16, 2); // SDA a A4, SCL a A5
+
+const int BOTON_ON = 7, BOTON_MAS = 8, BOTON_MENOS = 10;
+const float K = 6.0;                     // voltios por cada grado que sobra
+
+float tDeseada = 25.0;
+bool activo = true;
+
+volatile float vPedido = 0;              // voltaje que queremos
+volatile float vMedido = 0;              // voltaje que hay
+float pwm = 0;                           // valor para analogWrite (0 a 127)
+
+// HILO 1: cada 1 ms mantiene el voltaje pedido
+void controlarVoltaje() {
+  vMedido = analogRead(PIN_V) * 5.0 / 1024.0 * 3.0;
+  if (vPedido < 5 || vMedido > 13.5) {
+    pwm = 0;
+  } else {
+    pwm = pwm + 0.05 * (vPedido - vMedido);
+    pwm = constrain(pwm, 0, 127);
+  }
+  analogWrite(PIN_PWM, (int)pwm);
+}
+
+float leerTemperatura() {
+  noInterrupts();                        // que la interrupcion no corte la lectura
+  int lectura = analogRead(PIN_TEMP);
+  interrupts();
+  float voltios = lectura * 5.0 / 1024.0;
+  return voltios / 0.101;                // 0.101 V por cada grado
+}
+
+// Devuelve true cuando se pulsa y se suelta el boton
+bool pulsado(int pin) {
+  if (digitalRead(pin) == HIGH) return false;
+  delay(30);                             // espera a que deje de rebotar
+  while (digitalRead(pin) == LOW) { }    // espera a que se suelte
+  delay(30);
+  return true;
+}
+
+// El Timer1 salta cada 1 ms y llama al control del voltaje
+ISR(TIMER1_COMPA_vect) {
+  controlarVoltaje();
+}
+
+void setup() {
+  pinMode(PIN_PWM, OUTPUT);
+  TCCR2A = _BV(COM2A1) | _BV(COM2B1) | _BV(WGM21) | _BV(WGM20);   // PWM en pines 3 y 11
+  TCCR2B = _BV(CS20);                                             // no prescaling
+  pinMode(BOTON_ON, INPUT_PULLUP);
+  pinMode(BOTON_MAS, INPUT_PULLUP);
+  pinMode(BOTON_MENOS, INPUT_PULLUP);
+  Serial.begin(9600);
+  Serial.setTimeout(100);
+  lcd.init();
+  lcd.backlight();
+  TCCR1A = 0;                // Timer1: interrupcion cada 1 ms
+  TCCR1B = 0b00001011;       // cuenta 250000 veces por segundo
+  OCR1A = 249;               // 250 cuentas = 1 ms
+  TIMSK1 = 0b00000010;       // activa la interrupcion
+  Serial.println("Escribe la temperatura deseada (10-45):");
+}
+
+// HILO 2: programa principal
+void loop() {
+  // 1. Botones y teclado
+  if (pulsado(BOTON_ON))    activo = !activo;
+  if (pulsado(BOTON_MAS))   tDeseada = tDeseada + 0.5;
+  if (pulsado(BOTON_MENOS)) tDeseada = tDeseada - 0.5;
+  if (Serial.available()) {
+    String texto = Serial.readStringUntil('\n');
+    texto.trim();
+    if (texto.length() > 0) tDeseada = texto.toFloat();
+  }
+  tDeseada = constrain(tDeseada, 10, 45);
+
+  // 2. Dos veces por segundo: medir, calcular y mostrar
+  static unsigned long ultimo = 0;
+  if (millis() - ultimo < 500) return;
+  ultimo = millis();
+
+  float t = leerTemperatura();
+  float v = 0;
+  if (activo) v = constrain(K * (t - tDeseada), 0, 12);   // V = K * error
+  noInterrupts();
+  vPedido = v;
+  float medido = vMedido;
+  interrupts();
+
+  lcd.setCursor(0, 0);
+  lcd.print("T:"); lcd.print(t, 1); lcd.print(" C ");
+  lcd.setCursor(0, 1);
+  lcd.print("D:"); lcd.print(tDeseada, 1); lcd.print(activo ? "ON" : "--");
+
+  Serial.print("T: ");       Serial.print(t, 1);
+  Serial.print("  Deseada: "); Serial.print(tDeseada, 1);
+  Serial.print("  Pedido: ");  Serial.print(v, 1);
+  Serial.print(" V  Medido: "); Serial.print(medido, 1);
+  Serial.println(" V");
+}
